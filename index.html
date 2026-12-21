@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2x2 Multi-Browser Dashboard</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: #ffffff;
+      font-family: Arial, sans-serif;
+    }
+
+    .grid-container {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      gap: 4px;
+      width: 100%;
+      height: 100%;
+      background-color: #ffffff;
+    }
+
+    .grid-container.maximized .panel {
+      display: none;
+    }
+
+    .grid-container.maximized .panel.active-max {
+      display: flex;
+      grid-column: 1 / -1;
+      grid-row: 1 / -1;
+    }
+
+    .panel {
+      display: flex;
+      flex-direction: column;
+      background-color: #f4f6ff;
+      border: 1px solid #d9e0ff;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      padding: 3px 4px;
+      background-color: #4F6DF5;
+      color: #ffffff;
+      height: 30px;
+      flex-shrink: 0;
+    }
+
+    .toolbar input {
+      flex: 1;
+      min-width: 0;
+      height: 22px;
+      border: none;
+      border-radius: 3px;
+      padding: 0 5px;
+      font-size: 10px;
+      outline: none;
+      background: #ffffff;
+      color: #111;
+    }
+
+    .toolbar button, .toolbar a {
+      background: rgba(255, 255, 255, 0.2);
+      color: #ffffff;
+      border: none;
+      border-radius: 3px;
+      height: 22px;
+      padding: 0 5px;
+      font-size: 10px;
+      cursor: pointer;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .toolbar button:hover, .toolbar a:hover {
+      background: rgba(255, 255, 255, 0.35);
+    }
+
+    .zoom-badge {
+      font-size: 9px;
+      min-width: 26px;
+      text-align: center;
+      font-weight: bold;
+    }
+
+    .fallback-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #eef2ff;
+      border-bottom: 1px solid #c7d2fe;
+      padding: 2px 6px;
+      font-size: 9px;
+      color: #3730a3;
+      flex-shrink: 0;
+    }
+
+    .fallback-bar a {
+      color: #4F6DF5;
+      font-weight: bold;
+      text-decoration: none;
+    }
+
+    .fallback-bar button {
+      background: none;
+      border: none;
+      color: #6b7280;
+      cursor: pointer;
+      font-size: 10px;
+      margin-left: 6px;
+    }
+
+    .iframe-wrapper {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    iframe {
+      position: absolute;
+      top: 0;
+      left: 0;
+      border: none;
+      transform-origin: top left;
+      width: 181.8%;
+      height: 181.8%;
+      transform: scale(0.55);
+    }
+  </style>
+</head>
+<body>
+  <div class="grid-container" id="grid"></div>
+
+  <script>
+    const defaultUrls = [
+      "https://assembly-protocol.top/youtube",
+      "https://watchearn.vip/",
+      "https://clipcoin.pro/u/lzfrh",
+      "https://fomoearn.com/"
+    ];
+
+    const grid = document.getElementById("grid");
+    let maximizedIndex = -1;
+
+    defaultUrls.forEach((url, index) => {
+      let zoom = 0.55;
+
+      const panel = document.createElement("div");
+      panel.className = "panel";
+
+      panel.innerHTML = `
+        <div class="toolbar">
+          <input type="text" value="${url}" id="url-${index}" />
+          <button title="Go" id="go-${index}">Go</button>
+          <button title="Reload" id="reload-${index}">↻</button>
+          <button title="Zoom Out" id="zout-${index}">−</button>
+          <span class="zoom-badge" id="zval-${index}">55%</span>
+          <button title="Zoom In" id="zin-${index}">+</button>
+          <button title="Maximize" id="max-${index}">⛶</button>
+          <a href="${url}" target="_blank" rel="noopener noreferrer" title="Open in New Tab" id="ext-${index}">↗</a>
+        </div>
+        <div class="fallback-bar" id="fb-${index}">
+          <span>সাইট লোড না হলে: <a href="${url}" target="_blank" rel="noopener noreferrer">ওপেন করুন ↗</a></span>
+          <button title="Hide" onclick="document.getElementById('fb-${index}').style.display='none'">✕</button>
+        </div>
+        <div class="iframe-wrapper">
+          <iframe id="frame-${index}" src="${url}" allowfullscreen></iframe>
+        </div>
+      `;
+
+      grid.appendChild(panel);
+
+      const input = document.getElementById(`url-${index}`);
+      const frame = document.getElementById(`frame-${index}`);
+      const zval = document.getElementById(`zval-${index}`);
+      const ext = document.getElementById(`ext-${index}`);
+
+      const applyZoom = (val) => {
+        zoom = Math.max(0.25, Math.min(1.5, val));
+        const percent = Math.round(zoom * 100);
+        zval.textContent = `${percent}%`;
+        frame.style.transform = `scale(${zoom})`;
+        frame.style.width = `${(100 / zoom).toFixed(2)}%`;
+        frame.style.height = `${(100 / zoom).toFixed(2)}%`;
+      };
+
+      const loadUrl = () => {
+        let link = input.value.trim();
+        if (!link) return;
+        if (!link.startsWith("http://") && !link.startsWith("https://")) {
+          link = "https://" + link;
+        }
+        input.value = link;
+        frame.src = link;
+        ext.href = link;
+      };
+
+      document.getElementById(`go-${index}`).addEventListener("click", loadUrl);
+      input.addEventListener("keydown", (e) => { if (e.key === "Enter") loadUrl(); });
+      document.getElementById(`reload-${index}`).addEventListener("click", () => { frame.src = frame.src; });
+      document.getElementById(`zout-${index}`).addEventListener("click", () => applyZoom(zoom - 0.1));
+      document.getElementById(`zin-${index}`).addEventListener("click", () => applyZoom(zoom + 0.1));
+
+      document.getElementById(`max-${index}`).addEventListener("click", () => {
+        if (maximizedIndex === index) {
+          grid.classList.remove("maximized");
+          panel.classList.remove("active-max");
+          maximizedIndex = -1;
+          applyZoom(0.55);
+        } else {
+          document.querySelectorAll(".panel").forEach(p => p.classList.remove("active-max"));
+          grid.classList.add("maximized");
+          panel.classList.add("active-max");
+          maximizedIndex = index;
+          applyZoom(1.0);
+        }
+      });
+    });
+  </script>
+</body>
+</html>
